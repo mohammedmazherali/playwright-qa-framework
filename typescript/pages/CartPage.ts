@@ -1,5 +1,12 @@
 import { Page, Locator, expect } from '@playwright/test';
 
+/** Buyer details collected on checkout step one. */
+export interface CheckoutInfoInput {
+  firstName: string;
+  lastName: string;
+  postalCode: string;
+}
+
 /** Page Object for the SauceDemo cart + checkout flow. */
 export class CartPage {
   readonly page: Page;
@@ -12,6 +19,7 @@ export class CartPage {
   readonly finishButton: Locator;
   readonly completeHeader: Locator;
   readonly summaryTotal: Locator;
+  readonly errorMessage: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -24,6 +32,7 @@ export class CartPage {
     this.finishButton = page.getByRole('button', { name: 'Finish' });
     this.completeHeader = page.locator('.complete-header');
     this.summaryTotal = page.locator('.summary_total_label');
+    this.errorMessage = page.locator('[data-test="error"]');
   }
 
   async expectItemCount(count: number): Promise<void> {
@@ -35,12 +44,40 @@ export class CartPage {
     await item.getByRole('button', { name: 'Remove' }).click();
   }
 
-  async checkout(firstName: string, lastName: string, postalCode: string): Promise<void> {
+  /** Move from the cart to checkout step one (buyer information). */
+  async beginCheckout(): Promise<void> {
     await this.checkoutButton.click();
-    await this.firstNameInput.fill(firstName);
-    await this.lastNameInput.fill(lastName);
-    await this.postalCodeInput.fill(postalCode);
+    await expect(this.page).toHaveURL(/checkout-step-one\.html/);
+  }
+
+  /**
+   * Fill whichever buyer fields are supplied and continue. Accepting a
+   * partial input lets negative specs omit exactly one required field
+   * and assert the matching validation message.
+   */
+  async submitCheckoutInfo(info: Partial<CheckoutInfoInput>): Promise<void> {
+    if (info.firstName !== undefined) {
+      await this.firstNameInput.fill(info.firstName);
+    }
+    if (info.lastName !== undefined) {
+      await this.lastNameInput.fill(info.lastName);
+    }
+    if (info.postalCode !== undefined) {
+      await this.postalCodeInput.fill(info.postalCode);
+    }
     await this.continueButton.click();
+  }
+
+  async checkout(firstName: string, lastName: string, postalCode: string): Promise<void> {
+    await this.beginCheckout();
+    await this.submitCheckoutInfo({ firstName, lastName, postalCode });
+  }
+
+  /** Assert checkout stays on step one and shows the given validation error. */
+  async expectCheckoutError(text: string): Promise<void> {
+    await expect(this.page).toHaveURL(/checkout-step-one\.html/);
+    await expect(this.errorMessage).toBeVisible();
+    await expect(this.errorMessage).toContainText(text);
   }
 
   async finish(): Promise<void> {
